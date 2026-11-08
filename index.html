@@ -207,6 +207,7 @@
 
   .loaderr { max-width:640px; margin:3rem auto; padding:1.2rem 1.4rem; border:1px solid var(--line); border-left:5px solid var(--no); border-radius:var(--r); background:var(--surface); font-size:.92rem; }
   .loaderr code { background:var(--surface-2); padding:.1rem .4rem; border-radius:5px; }
+  .stale { margin:1rem 0 .2rem; padding:.85rem 1.1rem; border:1px solid color-mix(in srgb, var(--check) 40%, transparent); border-left:6px solid var(--check); border-radius:10px; background:var(--check-soft); color:var(--ink); font-size:1rem; }
 
   footer.site { border-top:1px solid var(--line); background:var(--surface-2); margin-top:2rem; }
   footer.site .inner { padding:1.6rem 0 2.4rem; display:grid; gap:.7rem; font-size:.83rem; color:var(--ink-2); }
@@ -286,6 +287,7 @@
 </header>
 
 <main class="wrap">
+  <div class="stale" id="staleNote" role="note" hidden></div>
   <nav class="viewnav" aria-label="Bereich wählen">
     <span class="viewnav-here" aria-current="page">📚 <b id="cntA">–</b> Ausflugsziele</span>
     <a class="viewnav-go" href="vorlagen.html">💡 <b id="cntT">–</b> Vorlagen ohne Ziel <span class="arr" aria-hidden="true">→</span></a>
@@ -454,7 +456,8 @@
    - contactEmail: Adresse für den "Info melden"-Weg.                       */
 const CONFIG = {
   repoIssues: "https://github.com/Tschenso/todtmoos/issues",
-  contactEmail: "jens.jung95@gmail.com"
+  contactEmail: "jens.jung95@gmail.com",
+  staleAfterDays: 30   // so viele Tage nach dem letzten Pflegelauf erscheint oben ein Hinweis
 };
 
 /* ---------- Theme ---------- */
@@ -490,6 +493,22 @@ const TAGS = {
 };
 const activeThemes = new Set();
 function worst(a,b){ const rank={ok:0,check:1,no:2}; return rank[a]>=rank[b]?a:b; }
+
+/* Hinweis bei veraltetem Datenstand: catalog_version beginnt mit dem Datum des
+   letzten Pflegelaufs (JJJJ-MM-TT.n). Liegt es länger als CONFIG.staleAfterDays
+   zurück, erscheint oben auf der Seite ein gut sichtbarer Hinweis. */
+function showStaleNote(version){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(version || ""));
+  if (!m) return;
+  const days = Math.floor((Date.parse(TODAY) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000);
+  if (!(days > CONFIG.staleAfterDays)) return;
+  const el = $("staleNote");
+  const b = document.createElement("b");
+  b.textContent = `⚠ Datenstand vom ${m[3]}.${m[2]}.${m[1]} – letzter Pflegelauf vor ${days} Tagen.`;
+  el.textContent = "";
+  el.append(b, " Angaben vor dem Ausflug prüfen.");
+  el.hidden = false;
+}
 
 function reportHref(title){
   if (CONFIG.repoIssues) return CONFIG.repoIssues + "/new?title=" + encodeURIComponent("Hinweis: " + title);
@@ -761,6 +780,7 @@ function readState(str){
     $("cntS").textContent = ausfluege.reduce((n,a)=>n+((a.sources||[]).length),0);
     $("cntT").textContent = vorlagen.length;
     $("cntV").textContent = cat.catalog_version || "–";
+    showStaleNote(cat.catalog_version);
     $("versionLine").textContent = "Katalogversion " + (cat.catalog_version || "?") +
       " · offene Ressource · Filter lassen sich als Link teilen (Adresszeile kopieren) · Einstellungen bleiben lokal im Browser." +
       (window.EMBEDDED_BUILD ? " · Offline-Ausgabe vom " + window.EMBEDDED_BUILD + " (Daten eingebettet)." : "");
