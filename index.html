@@ -471,7 +471,10 @@ document.getElementById('theme').addEventListener('click', () => {
 const $ = id => document.getElementById(id);
 const TODAY = new Date().toISOString().slice(0, 10);
 const eur = c => (c/100).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
-const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m]));
+const esc = s => (s==null?"":String(s)).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+/* Nur http(s)-Adressen verlinken – javascript:, data: u. Ä. werden verworfen. */
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(); return /^https?:\/\//i.test(s) ? s : ""; };
 const SUN = {confirmed:"bestätigt",derived:"abgeleitet",seasonal:"saisonal",unknown:"ortsabhängig",closed:"geschlossen"};
 const ENV = {indoor:"Drinnen",outdoor:"Draußen",mixed:"Gemischt"};
 const SRC = {official:"Offizielle Quelle",derived:"Redaktionell abgeleitet",conflict:"Quellenkonflikt",stale:"Quelle überfällig",internal:"Interne Vorlage"};
@@ -525,8 +528,8 @@ function mapEntry(a){
     add:a.additional_costs || "", valid:a.cost_valid_until, sun:a.sunday_status, sunT:a.sunday_text,
     env:a.environment, dmin:a.duration_min, dmax:a.duration_max,
     book:a.booking_required, step:a.step_free, acc:a.accessibility_text || "",
-    prep:a.preparation_text, planB:a.plan_b, chk:a.pre_departure_checks || [],
-    cOn:a.source_checked_on, nR:a.next_review_on, bookingUrl:a.booking_url || null, tags:a.tags || [],
+    prep:a.preparation_text, planB:a.plan_b, chk:Array.isArray(a.pre_departure_checks) ? a.pre_departure_checks : [],
+    cOn:a.source_checked_on, nR:a.next_review_on, bookingUrl:a.booking_url || null, tags:Array.isArray(a.tags) ? a.tags : [],
     url:s0.url || "", pub:s0.publisher || "", src:s0.status || "derived"
   };
 }
@@ -586,13 +589,15 @@ function card(it, ev){
   const overdueTag = (it.nR && it.nR < TODAY) ? `<span class="tag overdue">⚠ Prüfung überfällig</span>` : "";
   const reasons = ev.reasons.map(r=>`<li>${esc(r)}</li>`).join("");
   const checks = it.chk.map(c=>`<li>${esc(c)}</li>`).join("");
-  const src = it.url ? `<a href="${esc(it.url)}" rel="noopener" target="_blank">${esc(it.pub)} ↗</a>` : `${esc(it.pub)}`;
-  const booking = it.bookingUrl ? `<a class="book-btn" href="${esc(it.bookingUrl)}" rel="noopener" target="_blank">🎟 Tickets &amp; Buchung ↗</a>` : "";
+  const url = safeUrl(it.url), bookingUrl = safeUrl(it.bookingUrl);
+  const src = url ? `<a href="${esc(url)}" rel="noopener" target="_blank">${esc(it.pub)} ↗</a>` : `${esc(it.pub)}`;
+  const booking = bookingUrl ? `<a class="book-btn" href="${esc(bookingUrl)}" rel="noopener" target="_blank">🎟 Tickets &amp; Buchung ↗</a>` : "";
+  const srcKey = has(SRC, it.src) ? it.src : "";
   return `
   <article class="card s-${ev.state}">
     <div class="top">
       <span class="amp"><span class="d"></span>${AMP[ev.state]}</span>
-      <span class="badge-dist">${dist}</span>
+      <span class="badge-dist">${esc(dist)}</span>
     </div>
     <div>
       <h3>${esc(it.t)}</h3>
@@ -601,11 +606,11 @@ function card(it, ev){
     <p class="sum">${esc(it.sum)}</p>
     <div class="tags">
       <span class="tag ${cb.free?"free":""}">${esc(cb.label)}</span>
-      <span class="tag">${ENV[it.env]}</span>
-      <span class="tag">Sonntag: ${SUN[it.sun]}</span>
-      <span class="tag">${it.dmin}–${it.dmax} Min.</span>
+      <span class="tag">${esc(has(ENV, it.env) ? ENV[it.env] : (it.env || "–"))}</span>
+      <span class="tag">Sonntag: ${esc(has(SUN, it.sun) ? SUN[it.sun] : "nicht angegeben")}</span>
+      <span class="tag">${esc(it.dmin)}–${esc(it.dmax)} Min.</span>
       ${stepTag}${bookTag}${overdueTag}
-      ${it.tags.map(t => `<span class="tag">${TAGS[t] || t}</span>`).join("")}
+      ${it.tags.map(t => `<span class="tag">${esc(has(TAGS, t) ? TAGS[t] : t)}</span>`).join("")}
     </div>
     <ul class="why">${reasons}</ul>
     ${booking}
@@ -619,12 +624,12 @@ function card(it, ev){
         <div class="blk"><b>Plan B</b>${esc(it.planB)}</div>
         <div class="blk"><b>Vor der Abfahrt prüfen</b><ul class="checklist">${checks}</ul></div>
         <div class="src">
-          <span class="st ${it.src}">${SRC[it.src]}</span>
+          <span class="st ${srcKey}">${esc(srcKey ? SRC[srcKey] : it.src)}</span>
           <div>${src}</div>
           <div>Zuletzt geprüft: ${esc(it.cOn)}</div>
           ${it.nR ? `<div>Nächste redaktionelle Prüfung: ${esc(it.nR)}${it.nR < TODAY ? " – <b>überfällig</b>" : ""}</div>` : ""}
           ${it.valid ? `<div>Preisauskunft gültig bis ${esc(it.valid)}</div>` : ""}
-          <div><a href="${reportHref(it.t)}">Angabe veraltet? melden</a></div>
+          <div><a href="${esc(reportHref(it.t))}">Angabe veraltet? melden</a></div>
         </div>
       </div>
     </details>
@@ -877,7 +882,7 @@ function readState(str){
     const ul = document.getElementById("newsList");
     ul.innerHTML = live.map(e =>
       `<li><b>${esc(e.title)}</b>${e.locality?` · ${esc(e.locality)}`:""}${e.date_text?` · ${esc(e.date_text)}`:""}` +
-      `${e.url?` · <a href="${esc(e.url)}" rel="noopener" target="_blank">Details ↗</a>`:""}` +
+      `${safeUrl(e.url)?` · <a href="${esc(safeUrl(e.url))}" rel="noopener" target="_blank">Details ↗</a>`:""}` +
       `${e.note?`<br>${esc(e.note)}`:""}</li>`).join("");
     ul.hidden = false;
   })
