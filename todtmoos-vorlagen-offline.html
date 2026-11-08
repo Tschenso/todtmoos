@@ -5142,7 +5142,7 @@
   "note": "Kuratierte, zeitlich begrenzte Hinweise für Todtmoos und Umgebung. Einträge mit abgelaufenem valid_until werden automatisch ausgeblendet. Noch keine Einträge – die Seite zeigt dann nur die dauerhaften Kalender-Links.",
   "events": []
 }
-; window.EMBEDDED_BUILD = "2026-08-10";</script>
+; window.EMBEDDED_BUILD = "2026-11-08";</script>
 
 <header class="site">
   <div class="wrap">
@@ -5195,11 +5195,12 @@ document.getElementById('theme').addEventListener('click', () => {
   r.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
 });
 
-const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m]));
+const esc = s => (s==null?"":String(s)).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const ENV = {indoor:"Drinnen",outdoor:"Draußen",mixed:"Drinnen oder draußen"};
 
 function card(a){
-  const checks = (a.pre_departure_checks || []).map(c=>`<li>${esc(c)}</li>`).join("");
+  const checks = (Array.isArray(a.pre_departure_checks) ? a.pre_departure_checks : []).map(c=>`<li>${esc(c)}</li>`).join("");
   return `
   <article class="card">
     <div>
@@ -5208,8 +5209,8 @@ function card(a){
     </div>
     <p class="sum">${esc(a.summary)}</p>
     <div class="tags">
-      <span class="tag">${ENV[a.environment] || esc(a.environment)}</span>
-      <span class="tag">${a.duration_min}–${a.duration_max} Min.</span>
+      <span class="tag">${esc(has(ENV, a.environment) ? ENV[a.environment] : a.environment)}</span>
+      <span class="tag">${esc(a.duration_min)}–${esc(a.duration_max)} Min.</span>
       <span class="tag">Ortsunabhängig</span>
     </div>
     <div class="blk"><b>Vorbereitung</b>${esc(a.preparation_text)}</div>

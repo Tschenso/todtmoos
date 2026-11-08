@@ -207,6 +207,7 @@
 
   .loaderr { max-width:640px; margin:3rem auto; padding:1.2rem 1.4rem; border:1px solid var(--line); border-left:5px solid var(--no); border-radius:var(--r); background:var(--surface); font-size:.92rem; }
   .loaderr code { background:var(--surface-2); padding:.1rem .4rem; border-radius:5px; }
+  .stale { margin:1rem 0 .2rem; padding:.85rem 1.1rem; border:1px solid color-mix(in srgb, var(--check) 40%, transparent); border-left:6px solid var(--check); border-radius:10px; background:var(--check-soft); color:var(--ink); font-size:1rem; }
 
   footer.site { border-top:1px solid var(--line); background:var(--surface-2); margin-top:2rem; }
   footer.site .inner { padding:1.6rem 0 2.4rem; display:grid; gap:.7rem; font-size:.83rem; color:var(--ink-2); }
@@ -5279,7 +5280,7 @@
   "note": "Kuratierte, zeitlich begrenzte Hinweise für Todtmoos und Umgebung. Einträge mit abgelaufenem valid_until werden automatisch ausgeblendet. Noch keine Einträge – die Seite zeigt dann nur die dauerhaften Kalender-Links.",
   "events": []
 }
-; window.EMBEDDED_BUILD = "2026-08-10";</script>
+; window.EMBEDDED_BUILD = "2026-11-08";</script>
 
 <a class="skip" href="#results">Direkt zu den Ergebnissen</a>
 
@@ -5305,6 +5306,7 @@
 </header>
 
 <main class="wrap">
+  <div class="stale" id="staleNote" role="note" hidden></div>
   <nav class="viewnav" aria-label="Bereich wählen">
     <span class="viewnav-here" aria-current="page">📚 <b id="cntA">–</b> Ausflugsziele</span>
     <a class="viewnav-go" href="todtmoos-vorlagen-offline.html">💡 <b id="cntT">–</b> Vorlagen ohne Ziel <span class="arr" aria-hidden="true">→</span></a>
@@ -5425,8 +5427,8 @@
         <h2>So lesen Sie die Ampel</h2>
         <div class="legend">
           <div class="row"><span class="d ok"></span><span><b>Passt</b> – amtliche Quelle, Sonntagsöffnung bestätigt, innerhalb Ihres Budgets und Ihrer Wegstrecke.</span></div>
-          <div class="row"><span class="d check"></span><span><b>Vorher prüfen</b> – grundsätzlich geeignet, aber mindestens eine Angabe ist unsicher, saisonal oder nicht amtlich belegt. Die Karte nennt den Grund.</span></div>
-          <div class="row"><span class="d no"></span><span><b>Passt nicht</b> – liegt über Ihrem Budget oder außerhalb Ihrer Wegstrecke. Filter ändern, und der Eintrag kommt zurück.</span></div>
+          <div class="row"><span class="d check"></span><span><b>Vorher prüfen</b> – grundsätzlich geeignet, aber mindestens eine Angabe ist unsicher, saisonal, nur abgeleitet oder nicht amtlich belegt. Die Karte nennt den Grund.</span></div>
+          <div class="row"><span class="d no"></span><span><b>Passt nicht</b> – liegt über Ihrem Budget, außerhalb Ihrer Wegstrecke oder ist sonntags geschlossen. Bei Budget und Wegstrecke: Filter ändern, und der Eintrag kommt zurück.</span></div>
         </div>
         <p class="fine">Die Ampel rechnet nur mit Ihren Einstellungen im Filterbereich – sie ersetzt nie den Blick in die verlinkte Originalquelle kurz vor der Abfahrt.</p>
       </div>
@@ -5473,7 +5475,8 @@
    - contactEmail: Adresse für den "Info melden"-Weg.                       */
 const CONFIG = {
   repoIssues: "https://github.com/Tschenso/todtmoos/issues",
-  contactEmail: "jens.jung95@gmail.com"
+  contactEmail: "jens.jung95@gmail.com",
+  staleAfterDays: 30   // so viele Tage nach dem letzten Pflegelauf erscheint oben ein Hinweis
 };
 
 /* ---------- Theme ---------- */
@@ -5487,7 +5490,10 @@ document.getElementById('theme').addEventListener('click', () => {
 const $ = id => document.getElementById(id);
 const TODAY = new Date().toISOString().slice(0, 10);
 const eur = c => (c/100).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
-const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m]));
+const esc = s => (s==null?"":String(s)).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+/* Nur http(s)-Adressen verlinken – javascript:, data: u. Ä. werden verworfen. */
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(); return /^https?:\/\//i.test(s) ? s : ""; };
 const SUN = {confirmed:"bestätigt",derived:"abgeleitet",seasonal:"saisonal",unknown:"ortsabhängig",closed:"geschlossen"};
 const ENV = {indoor:"Drinnen",outdoor:"Draußen",mixed:"Gemischt"};
 const SRC = {official:"Offizielle Quelle",derived:"Redaktionell abgeleitet",conflict:"Quellenkonflikt",stale:"Quelle überfällig",internal:"Interne Vorlage"};
@@ -5510,6 +5516,22 @@ const TAGS = {
 const activeThemes = new Set();
 function worst(a,b){ const rank={ok:0,check:1,no:2}; return rank[a]>=rank[b]?a:b; }
 
+/* Hinweis bei veraltetem Datenstand: catalog_version beginnt mit dem Datum des
+   letzten Pflegelaufs (JJJJ-MM-TT.n). Liegt es länger als CONFIG.staleAfterDays
+   zurück, erscheint oben auf der Seite ein gut sichtbarer Hinweis. */
+function showStaleNote(version){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(version || ""));
+  if (!m) return;
+  const days = Math.floor((Date.parse(TODAY) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000);
+  if (!(days > CONFIG.staleAfterDays)) return;
+  const el = $("staleNote");
+  const b = document.createElement("b");
+  b.textContent = `⚠ Datenstand vom ${m[3]}.${m[2]}.${m[1]} – letzter Pflegelauf vor ${days} Tagen.`;
+  el.textContent = "";
+  el.append(b, " Angaben vor dem Ausflug prüfen.");
+  el.hidden = false;
+}
+
 function reportHref(title){
   if (CONFIG.repoIssues) return CONFIG.repoIssues + "/new?title=" + encodeURIComponent("Hinweis: " + title);
   return "mailto:" + CONFIG.contactEmail + "?subject=" + encodeURIComponent("Hinweis Ausflugsfinder Todtmoos: " + title);
@@ -5525,8 +5547,8 @@ function mapEntry(a){
     add:a.additional_costs || "", valid:a.cost_valid_until, sun:a.sunday_status, sunT:a.sunday_text,
     env:a.environment, dmin:a.duration_min, dmax:a.duration_max,
     book:a.booking_required, step:a.step_free, acc:a.accessibility_text || "",
-    prep:a.preparation_text, planB:a.plan_b, chk:a.pre_departure_checks || [],
-    cOn:a.source_checked_on, nR:a.next_review_on, bookingUrl:a.booking_url || null, tags:a.tags || [],
+    prep:a.preparation_text, planB:a.plan_b, chk:Array.isArray(a.pre_departure_checks) ? a.pre_departure_checks : [],
+    cOn:a.source_checked_on, nR:a.next_review_on, bookingUrl:a.booking_url || null, tags:Array.isArray(a.tags) ? a.tags : [],
     url:s0.url || "", pub:s0.publisher || "", src:s0.status || "derived"
   };
 }
@@ -5557,10 +5579,16 @@ function evaluate(it, f){
   else if (it.src === "derived"){ quality = worst(quality,"check"); reasons.push("Sonntag/Kosten redaktionell abgeleitet, nicht amtlich bestätigt"); }
   else if (it.src === "internal"){ quality = worst(quality,"check"); reasons.push("Ortsunabhängige Vorlage – Ort erst auswählen und separat prüfen"); }
   if (it.nR && it.nR < TODAY){ quality = worst(quality,"check"); reasons.push("Redaktionelles Prüfdatum überschritten – Angaben zuerst neu bestätigen"); }
-  if (it.sun === "seasonal"){ quality = worst(quality,"check"); reasons.push("Saisonale Öffnung – aktuellen Zeitraum bestätigen"); }
-  else if (it.sun === "unknown"){ quality = worst(quality,"check"); }
+  /* Sonntag: "Passt" nur bei ausdrücklich bestätigtem Sonntagsbetrieb.
+     Geschlossen = "Passt nicht"; abgeleitet, saisonal, unbekannt oder fehlend = "Vorher prüfen". */
+  let sunday = "ok";
+  if (it.sun === "closed"){ sunday = "no"; reasons.push("Sonntags geschlossen"); }
+  else if (it.sun === "derived"){ sunday = "check"; reasons.push("Sonntagsöffnung nur abgeleitet, nicht bestätigt – vorher bei der Quelle bestätigen"); }
+  else if (it.sun === "seasonal"){ sunday = "check"; reasons.push("Saisonale Öffnung – aktuellen Zeitraum bestätigen"); }
+  else if (it.sun === "unknown"){ sunday = "check"; reasons.push("Sonntagsöffnung nicht belegt – vorher prüfen"); }
+  else if (it.sun !== "confirmed"){ sunday = "check"; reasons.push("Sonntagsstatus fehlt – vorher prüfen"); }
 
-  const state = worst(worst(radius, budget), quality);
+  const state = worst(worst(worst(radius, budget), quality), sunday);
   if (state === "ok" && reasons.length === 0) reasons.push("Amtliche Quelle, sonntags bestätigt, innerhalb von Budget und Wegstrecke.");
   return {state, reasons};
 }
@@ -5580,13 +5608,15 @@ function card(it, ev){
   const overdueTag = (it.nR && it.nR < TODAY) ? `<span class="tag overdue">⚠ Prüfung überfällig</span>` : "";
   const reasons = ev.reasons.map(r=>`<li>${esc(r)}</li>`).join("");
   const checks = it.chk.map(c=>`<li>${esc(c)}</li>`).join("");
-  const src = it.url ? `<a href="${esc(it.url)}" rel="noopener" target="_blank">${esc(it.pub)} ↗</a>` : `${esc(it.pub)}`;
-  const booking = it.bookingUrl ? `<a class="book-btn" href="${esc(it.bookingUrl)}" rel="noopener" target="_blank">🎟 Tickets &amp; Buchung ↗</a>` : "";
+  const url = safeUrl(it.url), bookingUrl = safeUrl(it.bookingUrl);
+  const src = url ? `<a href="${esc(url)}" rel="noopener" target="_blank">${esc(it.pub)} ↗</a>` : `${esc(it.pub)}`;
+  const booking = bookingUrl ? `<a class="book-btn" href="${esc(bookingUrl)}" rel="noopener" target="_blank">🎟 Tickets &amp; Buchung ↗</a>` : "";
+  const srcKey = has(SRC, it.src) ? it.src : "";
   return `
   <article class="card s-${ev.state}">
     <div class="top">
       <span class="amp"><span class="d"></span>${AMP[ev.state]}</span>
-      <span class="badge-dist">${dist}</span>
+      <span class="badge-dist">${esc(dist)}</span>
     </div>
     <div>
       <h3>${esc(it.t)}</h3>
@@ -5595,11 +5625,11 @@ function card(it, ev){
     <p class="sum">${esc(it.sum)}</p>
     <div class="tags">
       <span class="tag ${cb.free?"free":""}">${esc(cb.label)}</span>
-      <span class="tag">${ENV[it.env]}</span>
-      <span class="tag">Sonntag: ${SUN[it.sun]}</span>
-      <span class="tag">${it.dmin}–${it.dmax} Min.</span>
+      <span class="tag">${esc(has(ENV, it.env) ? ENV[it.env] : (it.env || "–"))}</span>
+      <span class="tag">Sonntag: ${esc(has(SUN, it.sun) ? SUN[it.sun] : "nicht angegeben")}</span>
+      <span class="tag">${esc(it.dmin)}–${esc(it.dmax)} Min.</span>
       ${stepTag}${bookTag}${overdueTag}
-      ${it.tags.map(t => `<span class="tag">${TAGS[t] || t}</span>`).join("")}
+      ${it.tags.map(t => `<span class="tag">${esc(has(TAGS, t) ? TAGS[t] : t)}</span>`).join("")}
     </div>
     <ul class="why">${reasons}</ul>
     ${booking}
@@ -5613,12 +5643,12 @@ function card(it, ev){
         <div class="blk"><b>Plan B</b>${esc(it.planB)}</div>
         <div class="blk"><b>Vor der Abfahrt prüfen</b><ul class="checklist">${checks}</ul></div>
         <div class="src">
-          <span class="st ${it.src}">${SRC[it.src]}</span>
+          <span class="st ${srcKey}">${esc(srcKey ? SRC[srcKey] : it.src)}</span>
           <div>${src}</div>
           <div>Zuletzt geprüft: ${esc(it.cOn)}</div>
           ${it.nR ? `<div>Nächste redaktionelle Prüfung: ${esc(it.nR)}${it.nR < TODAY ? " – <b>überfällig</b>" : ""}</div>` : ""}
           ${it.valid ? `<div>Preisauskunft gültig bis ${esc(it.valid)}</div>` : ""}
-          <div><a href="${reportHref(it.t)}">Angabe veraltet? melden</a></div>
+          <div><a href="${esc(reportHref(it.t))}">Angabe veraltet? melden</a></div>
         </div>
       </div>
     </details>
@@ -5774,6 +5804,7 @@ function readState(str){
     $("cntS").textContent = ausfluege.reduce((n,a)=>n+((a.sources||[]).length),0);
     $("cntT").textContent = vorlagen.length;
     $("cntV").textContent = cat.catalog_version || "–";
+    showStaleNote(cat.catalog_version);
     $("versionLine").textContent = "Katalogversion " + (cat.catalog_version || "?") +
       " · offene Ressource · Filter lassen sich als Link teilen (Adresszeile kopieren) · Einstellungen bleiben lokal im Browser." +
       (window.EMBEDDED_BUILD ? " · Offline-Ausgabe vom " + window.EMBEDDED_BUILD + " (Daten eingebettet)." : "");
@@ -5870,7 +5901,7 @@ function readState(str){
     const ul = document.getElementById("newsList");
     ul.innerHTML = live.map(e =>
       `<li><b>${esc(e.title)}</b>${e.locality?` · ${esc(e.locality)}`:""}${e.date_text?` · ${esc(e.date_text)}`:""}` +
-      `${e.url?` · <a href="${esc(e.url)}" rel="noopener" target="_blank">Details ↗</a>`:""}` +
+      `${safeUrl(e.url)?` · <a href="${esc(safeUrl(e.url))}" rel="noopener" target="_blank">Details ↗</a>`:""}` +
       `${e.note?`<br>${esc(e.note)}`:""}</li>`).join("");
     ul.hidden = false;
   })
