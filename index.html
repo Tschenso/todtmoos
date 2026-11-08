@@ -406,8 +406,8 @@
         <h2>So lesen Sie die Ampel</h2>
         <div class="legend">
           <div class="row"><span class="d ok"></span><span><b>Passt</b> – amtliche Quelle, Sonntagsöffnung bestätigt, innerhalb Ihres Budgets und Ihrer Wegstrecke.</span></div>
-          <div class="row"><span class="d check"></span><span><b>Vorher prüfen</b> – grundsätzlich geeignet, aber mindestens eine Angabe ist unsicher, saisonal oder nicht amtlich belegt. Die Karte nennt den Grund.</span></div>
-          <div class="row"><span class="d no"></span><span><b>Passt nicht</b> – liegt über Ihrem Budget oder außerhalb Ihrer Wegstrecke. Filter ändern, und der Eintrag kommt zurück.</span></div>
+          <div class="row"><span class="d check"></span><span><b>Vorher prüfen</b> – grundsätzlich geeignet, aber mindestens eine Angabe ist unsicher, saisonal, nur abgeleitet oder nicht amtlich belegt. Die Karte nennt den Grund.</span></div>
+          <div class="row"><span class="d no"></span><span><b>Passt nicht</b> – liegt über Ihrem Budget, außerhalb Ihrer Wegstrecke oder ist sonntags geschlossen. Bei Budget und Wegstrecke: Filter ändern, und der Eintrag kommt zurück.</span></div>
         </div>
         <p class="fine">Die Ampel rechnet nur mit Ihren Einstellungen im Filterbereich – sie ersetzt nie den Blick in die verlinkte Originalquelle kurz vor der Abfahrt.</p>
       </div>
@@ -538,10 +538,16 @@ function evaluate(it, f){
   else if (it.src === "derived"){ quality = worst(quality,"check"); reasons.push("Sonntag/Kosten redaktionell abgeleitet, nicht amtlich bestätigt"); }
   else if (it.src === "internal"){ quality = worst(quality,"check"); reasons.push("Ortsunabhängige Vorlage – Ort erst auswählen und separat prüfen"); }
   if (it.nR && it.nR < TODAY){ quality = worst(quality,"check"); reasons.push("Redaktionelles Prüfdatum überschritten – Angaben zuerst neu bestätigen"); }
-  if (it.sun === "seasonal"){ quality = worst(quality,"check"); reasons.push("Saisonale Öffnung – aktuellen Zeitraum bestätigen"); }
-  else if (it.sun === "unknown"){ quality = worst(quality,"check"); }
+  /* Sonntag: "Passt" nur bei ausdrücklich bestätigtem Sonntagsbetrieb.
+     Geschlossen = "Passt nicht"; abgeleitet, saisonal, unbekannt oder fehlend = "Vorher prüfen". */
+  let sunday = "ok";
+  if (it.sun === "closed"){ sunday = "no"; reasons.push("Sonntags geschlossen"); }
+  else if (it.sun === "derived"){ sunday = "check"; reasons.push("Sonntagsöffnung nur abgeleitet, nicht bestätigt – vorher bei der Quelle bestätigen"); }
+  else if (it.sun === "seasonal"){ sunday = "check"; reasons.push("Saisonale Öffnung – aktuellen Zeitraum bestätigen"); }
+  else if (it.sun === "unknown"){ sunday = "check"; reasons.push("Sonntagsöffnung nicht belegt – vorher prüfen"); }
+  else if (it.sun !== "confirmed"){ sunday = "check"; reasons.push("Sonntagsstatus fehlt – vorher prüfen"); }
 
-  const state = worst(worst(radius, budget), quality);
+  const state = worst(worst(worst(radius, budget), quality), sunday);
   if (state === "ok" && reasons.length === 0) reasons.push("Amtliche Quelle, sonntags bestätigt, innerhalb von Budget und Wegstrecke.");
   return {state, reasons};
 }
