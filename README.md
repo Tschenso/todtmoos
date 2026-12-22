@@ -16,7 +16,7 @@ Sonntagsfinders Würzburg; dieselbe Engine, eigener Katalog.
 **Live-Prinzip:** `index.html` lädt `catalog.json` und rechnet die Ampel
 (*Passt / Vorher prüfen / Passt nicht*) clientseitig gegen die Einstellungen der
 Besucherin: Budget pro Person, Budget pro Gruppe, Gruppengröße, maximale Wegstrecke.
-Es wird nichts gespeichert und nichts übertragen.
+Einstellungen bleiben im lokalen Browser, übertragen wird nichts.
 
 ---
 
@@ -32,6 +32,7 @@ Es wird nichts gespeichert und nichts übertragen.
 | `todtmoos-vorlagen-offline.html` | Offline-Ausgabe der Vorlagenseite |
 | `make-offline.ps1` | erzeugt beide Offline-Dateien neu aus den HTML- + JSON-Dateien |
 | `check-links.ps1` | Redaktionswerkzeug: prüft alle Quell-/Booking-URLs und listet fällige Reviews |
+| `check-seite.mjs` | Tests für Ampel, Gruppenrechnung, Datenstand-Hinweis, geteilte Links und Offline-Stand: `node --test check-seite.mjs` |
 | `PFLEGELOG.md` | Pflegehistorie: ein Eintrag pro Monats-Pflegelauf (Datum, `check-links`-Ergebnis, Befunde) |
 | `KANDIDATEN.md` | redaktioneller Arbeitsvorrat auf dem Weg zu ~100 Einträgen (unverifiziert) |
 | `README.md` | dieses Dokument |
@@ -99,7 +100,7 @@ läuft für sich; der Wechsel zwischen beiden klappt nur, wenn sie im selben Ord
 - **Aktualisieren:** Nach jeder Änderung an `catalog.json`/`events.json` neu erzeugen:
 
 ```powershell
-cd Todtmoos-Public
+cd <Projektordner>
 powershell -ExecutionPolicy Bypass -File .\make-offline.ps1
 ```
 
@@ -109,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File .\make-offline.ps1
 Zum lokalen Testen der Server-Variante einen Mini-Server starten:
 
 ```powershell
-cd Todtmoos-Public
+cd <Projektordner>
 python -m http.server 8080
 # dann http://localhost:8080 öffnen
 ```
@@ -183,7 +184,7 @@ Immer in dieser Reihenfolge – ein Durchlauf pro Monat hält den Katalog aktuel
 
 1. **Repo öffnen und Links prüfen.** Im Projektordner starten:
    ```powershell
-   cd <Pfad>\Todtmoos-Public
+   cd <Projektordner>
    powershell -ExecutionPolicy Bypass -File .\check-links.ps1
    ```
    Der Report listet (a) nicht erreichbare URLs und (b) alle Einträge, deren
@@ -231,7 +232,7 @@ Ist `next_review_on` überschritten, zeigt die Karte automatisch „⚠ Prüfung
 - Entfernungsangaben wurden mit OpenStreetMap-Daten erarbeitet:
   © [OpenStreetMap-Mitwirkende, ODbL](https://www.openstreetmap.org/copyright).
 - Die Seite erhebt keine personenbezogenen Daten; der Filterzustand liegt nur in der
-  URL-Adresszeile (teilbar, aber ohne Personenbezug).
+  URL-Adresszeile (teilbar, aber ohne Personenbezug) und im lokalen Browserspeicher.
 
 ## Grenzen
 
