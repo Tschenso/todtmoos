@@ -5280,7 +5280,7 @@
   "note": "Kuratierte, zeitlich begrenzte Hinweise für Todtmoos und Umgebung. Einträge mit abgelaufenem valid_until werden automatisch ausgeblendet. Noch keine Einträge – die Seite zeigt dann nur die dauerhaften Kalender-Links.",
   "events": []
 }
-; window.EMBEDDED_BUILD = "2026-11-08";</script>
+; window.EMBEDDED_BUILD = "2026-12-22";</script>
 
 <a class="skip" href="#results">Direkt zu den Ergebnissen</a>
 
@@ -5392,7 +5392,7 @@
       </div>
       <div class="field">
         <label for="gs">Gruppengröße</label>
-        <input type="number" id="gs" min="1" max="60" step="1" value="8" inputmode="numeric">
+        <input type="number" id="gs" min="1" max="500" step="1" value="8" inputmode="numeric">
         <span class="hint">Für die Hochrechnung, wenn nur ein Personenpreis bekannt ist.</span>
       </div>
       <div class="field">
@@ -5413,7 +5413,7 @@
       <span class="hint">Ihre Einstellungen bleiben nur lokal in diesem Browser gespeichert – ohne Konto, ohne Übertragung.</span>
     </form>
 
-    <section id="results" aria-live="polite">
+    <section id="results">
       <div class="news" id="news">
         <h2>Aktuelles rund um Todtmoos</h2>
         <ul id="newsList" hidden></ul>
@@ -5433,7 +5433,7 @@
         <p class="fine">Die Ampel rechnet nur mit Ihren Einstellungen im Filterbereich – sie ersetzt nie den Blick in die verlinkte Originalquelle kurz vor der Abfahrt.</p>
       </div>
       <div class="results-head">
-        <h2><span id="count">–</span> Ergebnisse</h2>
+        <h2><span id="count" aria-live="polite">–</span> <span id="noun">Ergebnisse</span></h2>
         <div class="tally">
           <span class="t ok"><span id="nOk">0</span>&nbsp;Passt</span>
           <span class="t check"><span id="nCheck">0</span>&nbsp;Vorher prüfen</span>
@@ -5451,7 +5451,7 @@
         </select>
       </div>
       <div class="grid" id="grid"></div>
-      <p class="empty" id="empty" hidden>Keine Einträge passen zu diesen Filtern. Setz das Budget höher oder die Entfernung weiter.</p>
+      <p class="empty" id="empty" hidden>Keine Einträge passen zu diesen Filtern. Kürzen Sie den Suchbegriff oder setzen Sie die Filter zurück.</p>
     </section>
   </div>
 </main>
@@ -5475,8 +5475,10 @@
    - contactEmail: Adresse für den "Info melden"-Weg.                       */
 const CONFIG = {
   repoIssues: "https://github.com/Tschenso/todtmoos/issues",
-  contactEmail: "jens.jung95@gmail.com",
-  staleAfterDays: 30   // so viele Tage nach dem letzten Pflegelauf erscheint oben ein Hinweis
+  contactEmail: "",    // nur eine öffentliche Projektadresse eintragen, der Quelltext ist für alle lesbar
+  staleAfterDays: 30,  // so viele Tage nach dem letzten Pflegelauf erscheint oben ein Hinweis
+  maxGroup: 500,       // größte Gruppe, mit der gerechnet wird (gleich max des Feldes)
+  storageKey: "sf-todtmoos"  // eigener Name: "Main mal raus!" liegt auf derselben Adresse und nutzt "sf-state"
 };
 
 /* ---------- Theme ---------- */
@@ -5488,13 +5490,13 @@ document.getElementById('theme').addEventListener('click', () => {
 
 /* ---------- Helpers ---------- */
 const $ = id => document.getElementById(id);
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin'}).format(new Date());  // deutscher Kalendertag, nicht UTC
 const eur = c => (c/100).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const esc = s => (s==null?"":String(s)).replace(/[&<>"']/g, m => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m]));
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 /* Nur http(s)-Adressen verlinken – javascript:, data: u. Ä. werden verworfen. */
 const safeUrl = u => { const s = String(u == null ? "" : u).trim(); return /^https?:\/\//i.test(s) ? s : ""; };
-const SUN = {confirmed:"bestätigt",derived:"abgeleitet",seasonal:"saisonal",unknown:"ortsabhängig",closed:"geschlossen"};
+const SUN = {confirmed:"bestätigt",derived:"abgeleitet",seasonal:"saisonal",unknown:"nicht belegt",closed:"geschlossen"};
 const ENV = {indoor:"Drinnen",outdoor:"Draußen",mixed:"Gemischt"};
 const SRC = {official:"Offizielle Quelle",derived:"Redaktionell abgeleitet",conflict:"Quellenkonflikt",stale:"Quelle überfällig",internal:"Interne Vorlage"};
 const AMP = {ok:"Passt", check:"Vorher prüfen", no:"Passt nicht"};
@@ -5662,7 +5664,7 @@ function readFilters(){
     maxRad: +$("rad").value,
     bp: Math.max(0, +$("bp").value || 0),
     bg: Math.max(0, +$("bg").value || 0),
-    gs: Math.max(1, +$("gs").value || 1),
+    gs: Math.min(CONFIG.maxGroup, Math.max(1, Math.floor(+$("gs").value || 1))),
     env: $("env").value,
     tier: $("tier").value,
     dur: $("dur").value,
@@ -5671,6 +5673,12 @@ function readFilters(){
     freeOnly: $("free").checked,
     sort: $("sort").value
   };
+}
+
+/* Felder zeigen immer die Zahl, mit der gerechnet wird (leer, negativ oder zu groß wird ersetzt). */
+function syncNumbers(){
+  const f = readFilters();
+  for (const [id,v] of [["gs",f.gs],["bp",f.bp],["bg",f.bg]]) if ($(id).value !== String(v)) $(id).value = v;
 }
 
 /* ---------- Schnellfilter (Presets) als Umschalter ----------
@@ -5739,6 +5747,7 @@ function apply(){
   $("grid").innerHTML = rows.map(({it,ev}) => card(it,ev)).join("");
   $("empty").hidden = rows.length > 0;
   $("count").textContent = rows.length;
+  $("noun").textContent = rows.length === 1 ? "Ergebnis" : "Ergebnisse";
   $("nOk").textContent = rows.filter(r=>r.ev.state==="ok").length;
   $("nCheck").textContent = rows.filter(r=>r.ev.state==="check").length;
   $("nNo").textContent = rows.filter(r=>r.ev.state==="no").length;
@@ -5758,7 +5767,7 @@ function serialize(f){
 function writeHash(f){
   const s = serialize(f);
   try { history.replaceState(null, "", s ? "#" + s : location.pathname + location.search); } catch(e){}
-  try { localStorage.setItem("sf-state", s); } catch(e){}
+  try { localStorage.setItem(CONFIG.storageKey, s); } catch(e){}
 }
 function readState(str){
   if (!str) return;
@@ -5781,6 +5790,8 @@ function readState(str){
     if (p.has("acc")) $("acc").checked = p.get("acc") === "1";
     if (p.has("free")) $("free").checked = p.get("free") === "1";
     if (p.has("sort")) $("sort").value = p.get("sort");
+    if (!$("sort").value) $("sort").value = "fit";
+    syncNumbers();
   } catch(e){}
 }
 
@@ -5812,15 +5823,20 @@ function readState(str){
     $("layout").hidden = false;
 
     ["q","rad","bp","bg","gs","env","tier","dur","sun","acc","free","sort"].forEach(id => {
-      $(id).addEventListener("input", apply);
-      $(id).addEventListener("change", apply);
+      // Nur ein Ereignis je Feld: Ein zweites Rendern beim Verlassen des Felds
+      // würde die gerade angetippte Karte ersetzen und den ersten Klick verschlucken.
+      $(id).addEventListener($(id).tagName === "SELECT" ? "change" : "input", apply);
     });
-    $("reset").addEventListener("click", () => {
+    ["gs","bp","bg"].forEach(id => $(id).addEventListener("change", syncNumbers));
+    const toDefaults = () => {
       $("q").value=""; $("rad").value=120; $("bp").value=10; $("bg").value=120; $("gs").value=8;
       $("env").value=""; $("tier").value=""; $("dur").value=""; $("sun").checked=false; $("acc").checked=false; $("free").checked=false; $("sort").value="fit";
       activeThemes.clear();
       document.querySelectorAll(".tchip").forEach(b => b.setAttribute("aria-pressed","false"));
-      try { localStorage.removeItem("sf-state"); } catch(e){}
+    };
+    $("reset").addEventListener("click", () => {
+      toDefaults();
+      try { localStorage.removeItem(CONFIG.storageKey); } catch(e){}
       apply();
     });
     // Filterpanel auf schmalen Schirmen einklappen. Der Knopf zeigt an, wie viele
@@ -5882,8 +5898,17 @@ function readState(str){
 
     /* Wiederherstellen: geteilter Link (Hash) gewinnt vor lokal gespeicherten Einstellungen */
     if (location.hash && location.hash.length > 1) readState(location.hash.slice(1));
-    else { let s = ""; try { s = localStorage.getItem("sf-state") || ""; } catch(e){} readState(s); }
+    else { let s = ""; try { s = localStorage.getItem(CONFIG.storageKey) || ""; } catch(e){} readState(s); }
     apply();
+    filterKnopfAktualisieren();  // auch aus Link oder Speicher übernommene Filter am zugeklappten Knopf zählen
+
+    /* Geteilter Link in der bereits offenen Seite (oder Zurück-Taste): Filter aus der Adresse übernehmen.
+       Anker ohne "=" wie der Sprunglink #results sind keine Filter. */
+    window.addEventListener("hashchange", () => {
+      const h = location.hash.slice(1);
+      if (h && !h.includes("=")) return;
+      toDefaults(); readState(h); apply(); filterKnopfAktualisieren();
+    });
   })
   .catch(() => { $("loaderr").hidden = false; });
 
