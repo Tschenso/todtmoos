@@ -458,6 +458,7 @@ const CONFIG = {
   repoIssues: "https://github.com/Tschenso/todtmoos/issues",
   contactEmail: "",    // nur eine öffentliche Projektadresse eintragen, der Quelltext ist für alle lesbar
   staleAfterDays: 30,  // so viele Tage nach dem letzten Pflegelauf erscheint oben ein Hinweis
+  staleShare: 0.2,     // ... oder sobald mehr als dieser Anteil der Ziele zur Nachprüfung fällig ist
   maxGroup: 500,       // größte Gruppe, mit der gerechnet wird (gleich max des Feldes)
   storageKey: "sf-todtmoos"  // eigener Name: "Main mal raus!" liegt auf derselben Adresse und nutzt "sf-state"
 };
@@ -501,15 +502,19 @@ function worst(a,b){ const rank={ok:0,check:1,no:2}; return rank[a]>=rank[b]?a:b
 
 /* Hinweis bei veraltetem Datenstand: catalog_version beginnt mit dem Datum des
    letzten Pflegelaufs (JJJJ-MM-TT.n). Liegt es länger als CONFIG.staleAfterDays
-   zurück, erscheint oben auf der Seite ein gut sichtbarer Hinweis. */
-function showStaleNote(version){
+   zurück oder ist mehr als der Anteil CONFIG.staleShare der Ziele fällig, erscheint
+   oben auf der Seite ein gut sichtbarer Hinweis. */
+function showStaleNote(version, items){
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(version || ""));
   if (!m) return;
   const days = Math.floor((Date.parse(TODAY) - Date.UTC(+m[1], +m[2] - 1, +m[3])) / 86400000);
-  if (!(days > CONFIG.staleAfterDays)) return;
+  const due = items.filter(it => it.nR && it.nR < TODAY).length;
+  const old = days > CONFIG.staleAfterDays, many = items.length > 0 && due / items.length > CONFIG.staleShare;
+  if (!old && !many) return;
   const el = $("staleNote");
   const b = document.createElement("b");
-  b.textContent = `⚠ Datenstand vom ${m[3]}.${m[2]}.${m[1]} – letzter Pflegelauf vor ${days} Tagen.`;
+  b.textContent = `⚠ Datenstand vom ${m[3]}.${m[2]}.${m[1]}` + (old ? ` – letzter Pflegelauf vor ${days} Tagen.` : ".") +
+    (many ? ` ${due} von ${items.length} Zielen sind zur Nachprüfung fällig.` : "");
   el.textContent = "";
   el.append(b, " Angaben vor dem Ausflug prüfen.");
   el.hidden = false;
@@ -534,6 +539,16 @@ function mapEntry(a){
     cOn:a.source_checked_on, nR:a.next_review_on, bookingUrl:a.booking_url || null, tags:Array.isArray(a.tags) ? a.tags : [],
     url:s0.url || "", pub:s0.publisher || "", src:s0.status || "derived"
   };
+}
+
+/* Winterhinweis: Von Dezember bis März (deutscher Kalendertag) können Wege in Schluchten, an
+   Wasserfällen, im Wald, am Berg und zu Aussichtspunkten vereist, verschneit oder gesperrt sein.
+   Solche Außenziele stehen dann höchstens auf "Vorher prüfen". Es ist eine allgemeine Warnung,
+   kein gemeldeter Sperrstatus. Entscheidend sind environment "outdoor" und activity_type. */
+const WINTER = ["12","01","02","03"].includes(TODAY.slice(5,7));
+const WINTER_TYPE = /schlucht|klamm|wasserf[aä]ll|wander|gipfel|aussichts(turm|berg|ort|punkt|pfad)|\bberg\b|rundweg|lehrpfad|erlebnispfad|naturweg|weinbergsweg|waldrunde|waldspaziergang|mitmachstation/i;
+function winterRisk(it){
+  return WINTER && it.env === "outdoor" && WINTER_TYPE.test(it.ty || "") && !/langlauf/i.test(it.ty);
 }
 
 /* ---------- Dreiwertlogik (clientseitig, gegen die Werte des Besuchers) ---------- */
@@ -562,10 +577,11 @@ function evaluate(it, f){
   else if (it.src === "derived"){ quality = worst(quality,"check"); reasons.push("Sonntag/Kosten redaktionell abgeleitet, nicht amtlich bestätigt"); }
   else if (it.src === "internal"){ quality = worst(quality,"check"); reasons.push("Ortsunabhängige Vorlage – Ort erst auswählen und separat prüfen"); }
   if (it.nR && it.nR < TODAY){ quality = worst(quality,"check"); reasons.push("Redaktionelles Prüfdatum überschritten – Angaben zuerst neu bestätigen"); }
+  if (winterRisk(it)){ quality = worst(quality,"check"); reasons.push("Winter (Dezember bis März): Eis, Schnee oder Sperrungen möglich – Wegzustand kurz vorher prüfen"); }
   /* Sonntag: "Passt" nur bei ausdrücklich bestätigtem Sonntagsbetrieb.
      Geschlossen = "Passt nicht"; abgeleitet, saisonal, unbekannt oder fehlend = "Vorher prüfen". */
   let sunday = "ok";
-  if (it.sun === "closed"){ sunday = "no"; reasons.push("Sonntags geschlossen"); }
+  if (it.sun === "closed"){ sunday = "no"; reasons.push("Sonntags oder derzeit geschlossen – siehe Angabe zum Sonntag"); }
   else if (it.sun === "derived"){ sunday = "check"; reasons.push("Sonntagsöffnung nur abgeleitet, nicht bestätigt – vorher bei der Quelle bestätigen"); }
   else if (it.sun === "seasonal"){ sunday = "check"; reasons.push("Saisonale Öffnung – aktuellen Zeitraum bestätigen"); }
   else if (it.sun === "unknown"){ sunday = "check"; reasons.push("Sonntagsöffnung nicht belegt – vorher prüfen"); }
@@ -796,7 +812,7 @@ function readState(str){
     $("cntS").textContent = ausfluege.reduce((n,a)=>n+((a.sources||[]).length),0);
     $("cntT").textContent = vorlagen.length;
     $("cntV").textContent = cat.catalog_version || "–";
-    showStaleNote(cat.catalog_version);
+    showStaleNote(cat.catalog_version, DATA);
     $("versionLine").textContent = "Katalogversion " + (cat.catalog_version || "?") +
       " · offene Ressource · Filter lassen sich als Link teilen (Adresszeile kopieren) · Einstellungen bleiben lokal im Browser." +
       (window.EMBEDDED_BUILD ? " · Offline-Ausgabe vom " + window.EMBEDDED_BUILD + " (Daten eingebettet)." : "");

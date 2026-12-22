@@ -7,7 +7,7 @@ Sonntagsfinders Würzburg; dieselbe Engine, eigener Katalog.
 
 **Live: https://tschenso.github.io/todtmoos/**
 
-> **Stand: 2026-08-09.** 100 redaktionell belegte Ziele plus die 15 ortsunabhängigen
+> **Stand: 2026-12-23** (Winterdaten einzelner Ziele, siehe `PFLEGELOG.md`). 100 redaktionell belegte Ziele plus die 15 ortsunabhängigen
 > Aktivitätsvorlagen. Wächst über die Kandidaten-Pipeline (`KANDIDATEN.md`) weiter.
 > Hinweis: Das JSON-Feld `distance_from_wuerzburg_km` meint hier die Straßenkilometer
 > **ab Todtmoos** (Feldname aus der Schwesterseite übernommen, Umbenennung ist ein
@@ -32,7 +32,7 @@ Einstellungen bleiben im lokalen Browser, übertragen wird nichts.
 | `todtmoos-vorlagen-offline.html` | Offline-Ausgabe der Vorlagenseite |
 | `make-offline.ps1` | erzeugt beide Offline-Dateien neu aus den HTML- + JSON-Dateien |
 | `check-links.ps1` | Redaktionswerkzeug: prüft alle Quell-/Booking-URLs und listet fällige Reviews |
-| `check-seite.mjs` | Tests für Ampel, Gruppenrechnung, Datenstand-Hinweis, geteilte Links und Offline-Stand: `node --test check-seite.mjs` |
+| `check-seite.mjs` | Tests für Ampel, Winterhinweis, Gruppenrechnung, Datenstand-Hinweis, geteilte Links und Offline-Stand: `node --test check-seite.mjs` |
 | `PFLEGELOG.md` | Pflegehistorie: ein Eintrag pro Monats-Pflegelauf (Datum, `check-links`-Ergebnis, Befunde) |
 | `KANDIDATEN.md` | redaktioneller Arbeitsvorrat auf dem Weg zu ~100 Einträgen (unverifiziert) |
 | `README.md` | dieses Dokument |
@@ -58,6 +58,13 @@ Eine inhaltliche Änderung ist immer eine Änderung an `catalog.json` oder `even
   plausibel belegt ist (Stadtgebiet oder Bahnhalt am Ort). Neue Kategorien zuerst
   hier dokumentieren, dann in `index.html` (Konstante `TAGS`) ergänzen.
 - **Ampel**: rechnet clientseitig gegen Budget pro Person, Budget pro Gruppe und Gruppengröße.
+- **Winterhinweis**: Von Dezember bis März (deutscher Kalendertag) stehen Außenziele mit Wegen in
+  Schluchten, an Wasserfällen, in Wald, Berg und Weinberg oder zu Aussichtspunkten höchstens auf
+  „Vorher prüfen“, mit Hinweis auf Eis, Schnee und mögliche Sperrungen. Ab April entfällt er von selbst.
+  Es ist eine allgemeine Warnung, kein gemeldeter Sperrstatus; echte Sperrungen gehören in den Eintrag.
+  Er greift bei `environment: outdoor`, wenn `activity_type` ein Wort aus `WINTER_TYPE` (`index.html`)
+  enthält, etwa Schlucht, Wasserfall, Wanderung, Gipfel, Aussichtsturm, Rundweg oder Lehrpfad. Bei
+  neuen Zielen darauf achten. Ziele mit `mixed` (z. B. Seilbahn mit Gipfelweg) erfasst er nicht.
 - **Anpassung**: alle Einstellungen werden automatisch **lokal im Browser** gespeichert
   (localStorage, ohne Konto) und beim nächsten Besuch wiederhergestellt. Ein geteilter
   Link (URL-Hash) hat Vorrang vor gespeicherten Einstellungen.
@@ -223,6 +230,10 @@ Immer in dieser Reihenfolge – ein Durchlauf pro Monat hält den Katalog aktuel
 
 Ist `next_review_on` überschritten, zeigt die Karte automatisch „⚠ Prüfung
 überfällig“ – veraltete Einträge werden sichtbar, nicht versteckt.
+
+Liegt der Pflegelauf (`catalog_version`) mehr als 30 Tage zurück oder sind mehr als
+20 % der Ziele fällig, steht zusätzlich ein Hinweis oben auf der Seite (`staleAfterDays`
+und `staleShare` in `CONFIG`, `index.html`). Er verschwindet mit der Pflege von selbst.
 
 ## Herkunft & Attribution
 

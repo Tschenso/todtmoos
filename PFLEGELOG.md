@@ -17,6 +17,32 @@ Zeitleiste festgehalten.
 
 ## Pflegeläufe (neueste zuerst)
 
+### 2026-12-23 · Winterdaten für fünf Ziele und Winterhinweis · Katalog `2026-12-23.1`
+Kein vollständiger Pflegelauf: 49 von 100 Zielen bleiben fällig. Es wurden nur die
+Quellen der unten genannten Ziele geöffnet, `check-links` lief nicht.
+
+- **Radon Revital Bad Menzenschwand ist geschlossen**, die bisherige Angabe „im Mai 2026
+  wieder eröffnet“ war falsch. Belegt durch drei Meldungen der Stadt St. Blasien: Bad und
+  Sauna zu seit 01.11.2025, Rückzug des Kaufinteressenten (27.05.2026), neue Ausschreibung
+  des „seit 01.01.2026 stillgelegten Revitalbads“ (28.07.2026). Die Quelle bei Schwarzwald
+  Tourismus ist eine Fehlerseite und wurde ersetzt. Der Schlechtwetter-Tipp der
+  Menzenschwander Wasserfälle verweist jetzt auf den Dom St. Blasien.
+- **Hasenhorn Coaster und Hasenhornturm:** Seil- und Rodelbahn im Winter nur an einzelnen
+  Tagen geplant (26. bis 31.12. und 02. bis 10.01.) und nur bei passendem Wetter. Die
+  Preisseite zeigt Sommerpreise 2026, ein Winterpreis fehlt. Deshalb bleibt „Preisauskunft
+  überfällig“ stehen. Wiedervorlage 2027-01-10.
+- **Wutachschlucht:** Hochschwarzwald Tourismus empfiehlt Mai bis Oktober und rät im
+  Winter ab, daher `seasonal` statt `confirmed`. Lotenbachklamm laut Ferienregion weiter bis
+  zur Wandersaison 2027 gesperrt.
+- **Naturzentrum Kaiserstuhl:** die veröffentlichten Zeiten enthalten keinen Sonntag, für
+  November bis Februar gar keine Angabe. Daher `closed` statt `derived`.
+- **Winterhinweis** für 32 Außenziele von Dezember bis März (Regel in der README).
+  „Passt“ heute 17 statt 44 Ziele.
+- **Datenstand-Hinweis** erscheint jetzt auch, wenn mehr als 20 % der Ziele fällig sind.
+  Sonst hätte die neue Katalogversion ihn trotz 49 fälliger Ziele ausgeblendet.
+
+---
+
 ### 2026-08-10 · Preisrunde über die 21 unbelegten Ziele · Katalog `2026-08-10.1`
 Ziel des Laufs: für jedes Ziel mit `cost_status: unknown` eine offizielle Preisseite
 finden. Ergebnis: **8 von 21 belegt, 13 bleiben bewusst gelb.**

@@ -57,9 +57,11 @@ test('Gruppenrechnung: Budgetgrenze, ganze Personen, Feld zeigt die gerechnete Z
   assert.deepEqual([els.gs.value, els.bp.value].map(Number), [500, 0], 'Feld zeigt eine andere Zahl als gerechnet wird');
 });
 
-test('Datenstand: Hinweis nur bei altem Pflegelauf', async () => {
-  assert.equal((await open()).els.staleNote?.textContent ?? '', '');
-  assert.match((await open({now: '2027-01-31T12:00:00+01:00'})).els.staleNote.textContent, /13\.12\.2026.*vor 49 Tagen/);
+test('Datenstand: Hinweis bei altem Pflegelauf oder vielen fälligen Zielen', async () => {
+  const fresh = [base, {...base, seed_key: 'y'}];
+  assert.equal((await open({activities: fresh})).els.staleNote?.textContent ?? '', '');
+  assert.match((await open({activities: fresh, now: '2027-01-31T12:00:00+01:00'})).els.staleNote.textContent, /13\.12\.2026.*vor 49 Tagen/);
+  assert.match((await open({activities: [base, {...base, seed_key: 'y', next_review_on: '2026-12-21'}]})).els.staleNote?.textContent ?? '', /13\.12\.2026.*1 von 2 Zielen/);
 });
 
 test('Der Tag wechselt um Mitternacht deutscher Zeit', async () => {
@@ -101,6 +103,31 @@ test('Geteilter Link wirkt auch in der bereits offenen Seite', async () => {
   assert.deepEqual([els.q.value, els.gs.value, els.free.checked, location.hash], ['', '20', false, '#gs=20']);
   location.hash = '#results'; listeners.hashchange();
   assert.equal(els.gs.value, '20', 'Sprunglink darf Filter nicht verwerfen');
+});
+
+test('Winterhinweis: Außenziele von Dezember bis März nie ohne Warnung grün, ab April wieder frei', async () => {
+  const state = async (now, extra) => (await open({now})).run(`evaluate(mapEntry(${JSON.stringify({...base, next_review_on: '2027-12-31', environment: 'outdoor', activity_type: 'Schlucht und Wanderung', ...extra})}), readFilters())`);
+  for (const [now, winter] of [['2026-11-30T23:50:00+01:00', false], ['2026-12-01T00:10:00+01:00', true], ['2026-12-23T12:00:00+01:00', true],
+    ['2027-03-31T23:50:00+02:00', true], ['2027-04-01T00:10:00+02:00', false], ['2027-04-15T12:00:00+02:00', false]]) {
+    const ev = await state(now);
+    assert.equal(ev.state, winter ? 'check' : 'ok', now);
+    assert.equal(ev.reasons.some(r => /Eis, Schnee oder Sperrungen möglich/.test(r)), winter, now);
+  }
+  const day = '2026-12-23T12:00:00+01:00';
+  assert.equal((await state(day, {environment: 'indoor'})).state, 'ok');
+  assert.equal((await state(day, {activity_type: 'Kurpark'})).state, 'ok');
+  assert.equal((await state(day, {sunday_status: 'closed'})).state, 'no', 'Der Hinweis darf keine Schließung überdecken');
+});
+
+test('Winterhinweis trifft im Katalog Schluchten, Wasserfälle und Bergwege, nicht Parks, Altstädte und Loipen', async () => {
+  const {run} = await open({now: '2026-12-23T12:00:00+01:00'});
+  const hits = JSON.parse(run('JSON.stringify(DATA.filter(winterRisk).map(it => it.k))'));
+  for (const key of ['rabenschlucht-todtmoos', 'ravennaschlucht', 'wehraschlucht-wehratalsperre', 'wutachschlucht', 'feldsee', 'todtmooser-wasserfall', 'triberger-wasserfaelle',
+    'feldberg-gipfel', 'belchen-gipfel', 'schlossbergturm-freiburg', 'hoechenschwand', 'titisee', 'albsteig-schwarzwald'])
+    assert.ok(hits.includes(key), key + ' fehlt');
+  for (const key of ['kurpark-todtmoos', 'waldshut-altstadt', 'mundenhof-freiburg', 'loipen-winterwandern-todtmoos', 'skigebiet-feldberg', 'dom-st-blasien'])
+    assert.ok(!hits.includes(key), key + ' gehört nicht dazu');
+  assert.deepEqual(JSON.parse(run('JSON.stringify(DATA.filter(it => winterRisk(it) && evaluate(it, readFilters()).state === "ok").map(it => it.k))')), []);
 });
 
 test('Entfernungen stehen mit Komma', async () => {
